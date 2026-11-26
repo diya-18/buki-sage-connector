@@ -8,7 +8,7 @@ import type { FinanceProvider } from "../providers/types";
 import type { BankTransaction, Invoice } from "../types";
 import { readTokens } from "./auth";
 import { configFromEnv, describe, SageClient, SageError } from "./client";
-import { normalizeBankEntry, normalizeContact, normalizeInvoice, normalizeLedgerAccount, parseAmount } from "./normalize";
+import { assertBaseCurrencyBank, normalizeBankEntry, normalizeContact, normalizeInvoice, normalizeLedgerAccount, parseAmount } from "./normalize";
 import type {
   SageBankAccount,
   SageBusiness,
@@ -76,6 +76,7 @@ export function createSageProvider(make: () => SageClient = client): FinanceProv
       for (const bank of banks) {
         const ledgerId = bank.ledger_account?.id;
         if (!ledgerId) throw new SageError("shape", `Sage bank account ${bank.id} has no ledger account`);
+        assertBaseCurrencyBank(bank, base); // before reading its entries, so the error names the real cause
         const entries = await c.list<SageLedgerEntry>("ledger_entries", { ledger_account_id: ledgerId, from_date: LEDGER_FROM_DATE });
         // Sage filters by ledger account; trust but verify, or one bad filter puts every entry in every bank.
         const stray = entries.find((e) => e.ledger_account?.id && e.ledger_account.id !== ledgerId);

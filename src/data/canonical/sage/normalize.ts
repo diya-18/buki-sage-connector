@@ -184,9 +184,21 @@ export function normalizeInvoice(raw: SageInvoice, kind: Invoice["kind"]): Invoi
  * count each payment twice.
  *
  * A bank account is an asset, so a debit is money in (+) and a credit is money
- * out (-). Ledger entries are in the business's base currency; a bank account
- * with its own currency says so, and that currency is used.
+ * out (-). Ledger entries are always in the business's base currency, so that
+ * is the currency every entry carries. A bank account in another currency is
+ * refused by assertBaseCurrencyBank before its entries are read.
  */
+export function assertBaseCurrencyBank(bank: SageBankAccount, baseCurrency: string): void {
+  const own = present(bank.currency?.id);
+  if (own && own !== baseCurrency) {
+    throw bad(
+      "bank account",
+      bank.id,
+      `(${bank.displayed_as ?? "unnamed"}) is in ${own}, but Sage's ledger entries are in ${baseCurrency}. Foreign-currency bank accounts are not supported yet, so the sync stops rather than show a wrong balance`,
+    );
+  }
+}
+
 export function normalizeBankEntry(raw: SageLedgerEntry, bank: SageBankAccount, baseCurrency: string): BankTransaction {
   const what = "ledger entry";
   const ledgerId = bank.ledger_account?.id;
@@ -200,7 +212,8 @@ export function normalizeBankEntry(raw: SageLedgerEntry, bank: SageBankAccount, 
   }
   const description = present(raw.details) ?? present(raw.transaction_type?.displayed_as) ?? present(raw.displayed_as);
   if (!description) throw bad(what, raw.id, "has no details or type to describe it");
-  const currency = present(bank.currency?.id) ?? baseCurrency;
+  assertBaseCurrencyBank(bank, baseCurrency);
+  const currency = baseCurrency;
 
   const txn: BankTransaction = {
     id: canonicalId(raw.id),

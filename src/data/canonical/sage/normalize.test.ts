@@ -131,6 +131,12 @@ describe("normalizeBankEntry", () => {
     expect("partyId" in inn).toBe(false);
   });
 
+  it("refuses a foreign-currency bank account instead of labelling GBP entries as EUR", () => {
+    const eur = { ...bank, currency: { id: "EUR" } };
+    expect(() => normalizeBankEntry({ id: "le4", date: "2026-10-01", debit: "10.0", credit: "0.0", details: "x" }, eur, "GBP")).toThrow(/EUR.*not supported yet/);
+    expect(normalizeBankEntry({ id: "le5", date: "2026-10-01", debit: "10.0", credit: "0.0", details: "x" }, { ...bank, currency: { id: "GBP" } }, "GBP").currency).toBe("GBP");
+  });
+
   it("fails an entry with neither debit nor credit", () => {
     expect(() => normalizeBankEntry({ id: "le3", date: "2026-10-01", details: "?" }, bank, "GBP")).toThrow(/neither/);
   });
