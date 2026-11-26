@@ -22,7 +22,7 @@ Every sync, the first and every later one, pulls everything and lets the kit com
 - **Something unexpected:** the sync fails instead of guessing. That covers an unknown invoice status, an amount that isn't a number, a missing currency or contact, a repeated id, fewer records than Sage's `$total`, or cash that doesn't reconcile.
 - **Tokens:** the 5-minute access token refreshes itself. If the refresh token is dead, the error says to run `npm run sage:auth`.
 
-In every failure, the kit keeps the last good data. The sync prints one `fail` line saying why. Answers keep showing the old numbers with their old "synced at" time, so a failure never shows up as zeros. I checked this by breaking it on purpose: a wrong business id, a broken refresh token, and Wi-Fi off mid-sync.
+In every failure, the kit keeps the last good data. The sync prints one `fail` line saying why. Answers keep showing the old numbers with their old "synced at" time, so a failure never shows up as zeros. I checked this by breaking it on purpose: a wrong business id and a broken refresh token.
 
 ## What I would still worry about
 
