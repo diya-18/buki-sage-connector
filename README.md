@@ -45,6 +45,71 @@ With the mock BambooHR as the source, ask these. The sample data is fixed but th
 
 Every answer ends with the source it came from and when it was synced. `npm run show -- people` prints the same figures as a module: headcount, who joined and left, cost by department, the roster. `npm run health` says what is connected.
 
+## Sage connector: how to run it
+
+This repository adds a Sage Accounting (UK, API v3.1) finance connector to the kit. The code is in `src/data/canonical/sage/`, and the sign-in script is `src/sage-auth.ts`. Why it is built the way it is: see `SUBMISSION_NOTE.md`.
+
+### One-time setup
+
+1. **A Sage trial business and a developer app.** Follow "Getting a Sage business to work against" below. Add `http://localhost:3000/api/sage/callback` as a callback URL on the app.
+2. **`.env`.** After `cp .env.example .env`, fill in:
+
+   | Variable | Value |
+   | --- | --- |
+   | `FINANCE_SOURCE` | `sage` |
+   | `SAGE_CLIENT_ID`, `SAGE_CLIENT_SECRET` | from your developer app |
+   | `SAGE_CALLBACK_URL` | the callback URL above (it must match the app exactly) |
+   | `SAGE_BUSINESS_ID` | printed by step 3; leave it empty until then |
+   | `SAGE_PAGE_SIZE` | optional, 1 to 200 (default 200); set `2` to watch pagination on a small business |
+
+3. **Sign in once:** `npm run sage:auth`. It prints a Sage link. Open it and log in as **a user of the trial business**, not your developer-portal login. When you approve, the script receives the callback, saves the tokens to `.data/sage-tokens.json` (gitignored) and lists your businesses with their ids. Put the id in `SAGE_BUSINESS_ID`.
+
+   It asks for the `readonly` scope only, because Buki never writes to Sage. Sage access tokens last 5 minutes; the connector refreshes them by itself before each sync. The refresh token lasts 31 days and is renewed on every refresh, so a sync at least once a month keeps the connection alive. `npm run health` warns when fewer than 5 days are left.
+
+### Run it
+
+```
+npm run mock                                              # terminal 1: the kit's mock BambooHR
+npm run sync                                              # terminal 2
+npm run ask -- "who owes us money"
+npm run ask -- "what did we spend on software last month"
+npm run show -- finance
+npm run cron                                              # syncs every SYNC_INTERVAL_SECONDS
+npm test                                                  # no Sage account needed
+```
+
+To see the scheduled sync pick up a change: leave `npm run cron` running, edit an open sales invoice in the Sage web app (for example, its due date), and wait for the next run. It prints `changed 1`.
+
+### What it pulls, and how it maps
+
+| Sage | Buki | Notes |
+| --- | --- | --- |
+| `ledger_accounts` | LedgerAccount | Sage's `CAPITAL` group becomes `equity` |
+| `contacts` | Party | customer, supplier or both; any other contact type is skipped |
+| `sales_invoices`, `purchase_invoices` | Invoice | `total` and `outstanding` are Sage's own figures, VAT included and never recomputed; line `net` is VAT-exclusive |
+| `ledger_entries` on each bank account's ledger account | BankTransaction | debit = money in. `/bank_transactions` is not available on the trial. Each account's entries must add up to Sage's own `balance` to the penny, or the sync fails |
+
+Every sync is a full pull. A failed sync keeps the previous data, because the kit only writes once every collection has arrived. A sync fails, rather than writing a half-truth, when any of these happens:
+- a page is missing or an id repeats
+- an amount is not a number
+- an invoice has a status the connector does not know
+- an invoice has no currency or contact
+- cash does not reconcile
+
+Timeouts, 429s and 5xx errors are retried up to 3 times with backoff, honouring `Retry-After`. A 401 or 403 is not retried; the error says to check `SAGE_BUSINESS_ID` or run `npm run sage:auth` again.
+
+### Loading Sage's test data: what to watch for
+
+The kit asks everyone to load Sage's published test-data pack (step 3 below). In November 2026 that needed some care:
+
+- **The Postman app now charges for data files** in the Collection Runner. **Newman**, Postman's free command-line runner (`npx newman run <collection> -e <environment> -d <data file>`), runs the same collection with the same files.
+- **Sage tokens expire every 5 minutes, and only the collection's GET requests refresh them.** Add a collection-level pre-request script that refreshes when under a minute is left.
+- **The collection has three bugs:**
+  - Credit-note opening balances check `pm.iterationData.credit_note_lines`, which never exists. The script then crashes and re-posts the previous record. Use `data.credit_note_lines`.
+  - Contact payments look invoices up in a collection variable that only survives if nothing runs between the invoice folders and the payments folder. Otherwise every allocated payment fails with a 500.
+  - In `sales_invoices.json`, invoice 2 is due before it is issued, so Sage rejects it.
+- **The pack is dated 2025, and it posts every purchase line to one account.** So "last month" and "software" find nothing in it. To demonstrate the two questions, add a few recent bills on *Computer & Software* (7550) and a recent overdue sales invoice in the Sage web app.
+
 ## How a module expects its data
 
 Everything downstream of a connector reads the canonical shapes in `src/data/canonical/types.ts` and nothing else. The finance side has four record types. Here they are as TypeScript, then in words.
@@ -233,14 +298,14 @@ The finance questions the brief already understands: "how much cash do we have",
 
 **Done looks like this:**
 
-- [ ] A client with OAuth token refresh, pagination and timeouts
-- [ ] Raw types for what you pull
-- [ ] `normalize.ts` that leaves absent what Sage did not supply, never defaults it
-- [ ] The provider registered under `finance`, and `FINANCE_SOURCE=sage` documented
-- [ ] `npm test` passes, with tests of your own
-- [ ] `npm run show -- finance` shows Sage data, every figure with its source and synced-at
-- [ ] `npm run ask` answers the two questions in THE PROBLEM
-- [ ] A scheduled sync (`npm run cron`) picks up an invoice edited in Sage after the first sync
+- [x] A client with OAuth token refresh, pagination and timeouts
+- [x] Raw types for what you pull
+- [x] `normalize.ts` that leaves absent what Sage did not supply, never defaults it
+- [x] The provider registered under `finance`, and `FINANCE_SOURCE=sage` documented
+- [x] `npm test` passes, with tests of your own
+- [x] `npm run show -- finance` shows Sage data, every figure with its source and synced-at
+- [x] `npm run ask` answers the two questions in THE PROBLEM
+- [x] A scheduled sync (`npm run cron`) picks up an invoice edited in Sage after the first sync
 
 ## Getting a Sage business to work against
 
