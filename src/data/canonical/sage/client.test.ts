@@ -101,4 +101,12 @@ describe("configFromEnv", () => {
   it("accepts a clean id and defaults to 200 per page", () => {
     expect(configFromEnv({ ...env, SAGE_BUSINESS_ID: " b1983d6fa5384f9eb53260dc3d4da0ce " })).toMatchObject({ businessId: "b1983d6fa5384f9eb53260dc3d4da0ce", pageSize: 200 });
   });
+
+  it("treats a blank SAGE_PAGE_SIZE, as .env.example ships it, as the default", () => {
+    const id = "b1983d6fa5384f9eb53260dc3d4da0ce";
+    expect(configFromEnv({ ...env, SAGE_BUSINESS_ID: id, SAGE_PAGE_SIZE: "" }).pageSize).toBe(200);
+    expect(configFromEnv({ ...env, SAGE_BUSINESS_ID: id, SAGE_PAGE_SIZE: "  " }).pageSize).toBe(200);
+    expect(configFromEnv({ ...env, SAGE_BUSINESS_ID: id, SAGE_PAGE_SIZE: "2" }).pageSize).toBe(2);
+    expect(() => configFromEnv({ ...env, SAGE_BUSINESS_ID: id, SAGE_PAGE_SIZE: "500" })).toThrow(/1 to 200/);
+  });
 });

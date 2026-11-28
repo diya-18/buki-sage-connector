@@ -60,7 +60,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): SageConfig 
   if (!/^[0-9a-f]{32}$/.test(businessId)) {
     throw new SageError("config", `SAGE_BUSINESS_ID must be the 32-character id that npm run sage:auth prints, found "${businessId}"`);
   }
-  const pageSize = Number(env.SAGE_PAGE_SIZE ?? 200);
+  // Blank means "not set", as .env.example ships it, so it takes the default.
+  const rawPageSize = env.SAGE_PAGE_SIZE?.trim();
+  const pageSize = rawPageSize ? Number(rawPageSize) : 200;
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 200) {
     throw new SageError("config", `SAGE_PAGE_SIZE must be a whole number from 1 to 200, found "${env.SAGE_PAGE_SIZE}"`);
   }
